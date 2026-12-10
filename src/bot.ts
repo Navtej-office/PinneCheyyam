@@ -1,0 +1,79 @@
+import { sql } from "./db";
+import { extractTask, type Lang } from "./extract";
+import { M, fmt } from "./messages";
+import { sendText } from "./whatsapp";
+
+const LIST_RE = /^(list|ellam|tasks?|enthokke(\s*und[oa]?)?|ലിസ്റ്റ്|എല്ലാം)\??$/i;
+const DONE_RE = /^(done|kazhinju|kazhinjhu|cheythu|theernnu|കഴിഞ്ഞു)\s*#?(\d+)$/i;
+const HELP_RE = /^(help|hi|hello|hai|enthokke cheyyam|സഹായം)\b/i;
+const PENDING_TTL_MS = 10 * 60_000; // follow-up must come within 10 minutes
+
+export async function handleMessage(msg: any) {
+  const from: string = msg.from;
+
+  // 1. Create or update the user
+  const [user] = await sql`
+    insert into users (wa_id) values (${from})
+    on conflict (wa_id) do update set last_inbound_at = now()
+    returning id, lang, pending_text, pending_at`;
+  let lang: Lang = user.lang;
+
+  if (msg.type !== "text") {
+    return sendText(from, "Ippo text mathram 🙏 Voice note udane varum!");
+  }
+  const text: string = msg.text.body.trim();
+
+  // 2a. Command: list open tasks
+  if (LIST_RE.test(text)) {
+    const tasks = await sql`
+      select id, title, due_at from tasks
+      where user_id = ${user.id} and status = 'open'
+      order by due_at limit 10`;
+    return sendText(from, tasks.length
+      ? tasks.map((t) => `#${t.id} ${t.title} · ${fmt(new Date(t.due_at), lang)}`).join("\n")
+      : lang === "english" ? "No open tasks 🎉" : "Onnum illa 🎉");
+  }
+
+  // 2b. Command: mark done
+  const done = text.match(DONE_RE);
+  if (done) {
+    const r = await sql`
+      update tasks set status = 'done'
+      where id = ${Number(done[2])} and user_id = ${user.id}
+      returning title`;
+    return sendText(from, r.length ? `✔️ ${r[0].title}` : "Aa task kandilla 🤔");
+  }
+
+  // 3. Merge with a recent half-finished task ("rent adakkanam" → "vaikittu")
+  const hasPending =
+    user.pending_text && Date.now() - new Date(user.pending_at).getTime() < PENDING_TTL_MS;
+  const input = hasPending ? `${user.pending_text} ${text}` : text;
+
+  // 4. Extract with Claude
+  const t = await extractTask(input);
+  lang = t.language;
+  await sql`update users set lang = ${lang} where id = ${user.id}`;
+
+  if ((t.intent !== "create_task" || !t.title) && (HELP_RE.test(text) || !hasPending)) {
+    return sendText(from, M.help(lang));
+  }
+
+  // Validate the date. Never trust the LLM blindly.
+  const due = t.dueAt ? new Date(t.dueAt) : null;
+  if (!t.title || !due || isNaN(due.getTime()) || due <= new Date()) {
+    await sql`update users set pending_text = ${input}, pending_at = now() where id = ${user.id}`;
+    return sendText(from, M.askTime(lang, t.title ?? text));
+  }
+
+  // 5. Save task + reminder (dedupe on WhatsApp message id)
+  const rows = await sql`
+    insert into tasks (user_id, source_message_id, title, due_at, priority)
+    values (${user.id}, ${msg.id}, ${t.title}, ${due}, ${t.priority})
+    on conflict (source_message_id) do nothing
+    returning id`;
+  if (rows.length === 0) return; // duplicate delivery, already handled
+
+  await sql`insert into reminders (task_id, remind_at) values (${rows[0].id}, ${due})`;
+  await sql`update users set pending_text = null, pending_at = null where id = ${user.id}`;
+  await sendText(from, M.saved(lang, rows[0].id, t.title, fmt(due, lang), t.timeGuessed));
+}

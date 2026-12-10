@@ -5,7 +5,8 @@
   "private": true,
   "scripts": {
     "dev": "bun --watch src/index.ts",
-    "test:ml": "bun tests/manglish.ts"
+    "test:ml": "bun tests/manglish.ts",
+    "sim": "SIMULATE=1 bun src/sim.ts"
     
   },
   "devDependencies": {
