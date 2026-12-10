@@ -4,11 +4,11 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "dev": "bun --watch src/index.ts",
-    "test:ml": "bun tests/manglish.ts",
-    "sim": "SIMULATE=1 bun src/sim.ts"
-    
-  },
+  "dev": "bun --watch src/index.ts",
+  "dev:sim": "SIMULATE=1 bun --watch src/index.ts",
+  "sim": "SIMULATE=1 bun src/sim.ts",
+  "test:ml": "bun tests/manglish.ts"
+},
   "devDependencies": {
     "@types/bun": "latest"
   },
