@@ -31,4 +31,16 @@ export const M = {
     malayalam: `⏰ ഓർമ്മപ്പെടുത്തൽ: ${title}\nകഴിഞ്ഞാൽ "kazhinju ${id}" എന്ന് അയക്കൂ`,
     english: `⏰ Reminder: ${title}\nReply "done ${id}" when finished`,
   })[lang],
+
+  recurringNote: (lang: Lang) => ({
+    manglish: `\n🔁 Ennum/aazhchathorum ulla reminder ippo pattilla, athukondu aadyathe onnu mathram vechu. Udane varum! 🙏`,
+    malayalam: `\n🔁 ആവർത്തിക്കുന്ന റിമൈൻഡർ ഇപ്പോൾ ഇല്ല, ആദ്യത്തേത് മാത്രം വെച്ചു. ഉടൻ വരും! 🙏`,
+    english: `\n🔁 Repeating reminders aren't supported yet, so I set just the first one. Coming soon! 🙏`,
+  })[lang],
+
+  cancelHelp: (lang: Lang) => ({
+    manglish: `Task theerkkan: "kazhinju 3" ennu ayakku 👍\nPuthiya time venamenkil task veendum puthiya time-ode ayakku.\n📋 "ellam" ayachal number kaanam`,
+    malayalam: `ടാസ്ക് മാറ്റാൻ: "kazhinju 3" എന്ന് അയക്കൂ 👍\nപുതിയ സമയം വേണമെങ്കിൽ ടാസ്ക് പുതിയ സമയത്തോടെ വീണ്ടും അയക്കൂ.\n📋 "ellam" അയച്ചാൽ നമ്പർ കാണാം`,
+    english: `To remove a task send "done 3" 👍\nTo change the time, send the task again with the new time.\n📋 Send "list" to see task numbers`,
+  })[lang],
 };

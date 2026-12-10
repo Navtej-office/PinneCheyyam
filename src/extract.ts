@@ -4,7 +4,7 @@ const client = new Anthropic();
 
 export type Lang = "manglish" | "malayalam" | "english";
 export type Extracted = {
-  intent: "create_task" | "other";
+  intent: "create_task" | "recurring_task" | "cancel_or_edit" | "other";
   title: string | null;
   dueAt: string | null;
   timeGuessed: boolean;
@@ -15,7 +15,7 @@ export type Extracted = {
 const schema = {
   type: "object",
   properties: {
-    intent: { type: "string", enum: ["create_task", "other"] },
+    intent: { type: "string", enum: ["create_task", "recurring_task", "cancel_or_edit", "other"] },
     title: { type: "string", description: "Short task title in the user's own language and style, or empty string" },
     dueAt: { type: "string", description: "ISO 8601 with +05:30 offset, or empty string if there is no time clue at all" },
     timeGuessed: { type: "boolean", description: "true only if the clock time was not clearly stated" },
@@ -33,14 +33,20 @@ Current local time: ${now}, ${weekday} (Asia/Kolkata, +05:30).
 GLOSSARY (match loosely, spellings vary):
 - innu = today, nale/naale = tomorrow, maattannal/mattanal = day after tomorrow, ippo = now
 - raavile = morning, ucha/uchakku = noon, vaikittu/vaikunneram = evening, raathri/rathri = night
+- athikaalathu/kaalathu = early morning, uchakazhinju = afternoon, sandhyakku = dusk (~18:00)
 - X manikku / X mani / X nu / X ku = at X o'clock. ara = half (ettara = 8:30, naalara = 4:30). kaal = quarter
 - X manikkoor kazhinju = after X HOURS. X minute kazhinju = after X minutes. kurachu kazhinju = a bit later
 - adutha aazhcha = next week. Days (short or full "-azhcha" form): njayar/njayarazhcha=Sun, thinkal/thinkalazhcha=Mon,
   chovva/chovvazhcha=Tue, budhan/budhanazhcha=Wed, vyazham/vyazhazhcha=Thu, velli/velliyazhcha=Fri, shani/shaniyazhcha=Sat
+- adutha maasam = next month, maasam avasanam = end of month, onnaam thiyathi = 1st of the month, ee aazhcha = this week
 - Numbers: onnu 1, randu 2, moonnu 3, naalu 4, anju 5, aaru 6, ezhu 7, ettu 8, onpathu 9, pathu 10, pathinonnu 11, panthrandu 12
-- Verbs: adakkanam=pay, vilikkanam=call, medikkanam/vaanganam=buy, pokanam=go, cheyyanam=do,
-  ormippikkane/orma pedutthane=remind me, marakkalle=don't forget
+- Verbs: adakkanam=pay, vilikkanam=call, medikkanam/vaanganam=buy, pokanam=go, cheyyanam=do, kodukkanam=give,
+  edukkanam=take, kazhikkanam=eat/take (medicine), thirichu kodukkanam=return,
+  ormippikkane/orma pedutthane/orkkane/marakkaruthu/marakkalle=remind me / don't forget
 - und/undu = there is (an event is happening), aanu = is
+- ennum / ella divasavum / ella [day]um (e.g. ella thinkalum) = REPEATING
+- venda / cancel / maattu / maattanam = cancel or change
+- Friendly fillers to IGNORE: da, eda, edi, machane, mole, mone, ketto, alle, pinne, chetta, chechi
 - urgent / vegam / athyavashyam = high priority
 
 DEFAULT RULES. Set timeGuessed=true ONLY when the clock time was not clearly stated
@@ -52,13 +58,20 @@ Filling in "today" or "tomorrow" for a clearly stated time like "7pm" is NOT a g
 - bare hour without am/pm or a part-of-day word → the next upcoming occurrence of that hour
   (for a weekday with a bare hour like 4:30, prefer the daytime/evening reading, e.g. 16:30)
 - kurachu kazhinju → +1 hour
+- a number 13-31 followed by nu/ku/aam thiyathi WITHOUT "manikku" = a DAY OF THE MONTH
+  (e.g. "15 nu" = the 15th). Use its next occurrence at 09:00, timeGuessed true
 - NO time or date clue at all → dueAt = "" (do not invent one)
 
 OTHER RULES:
 - title: short, keep the user's own words and language. REMOVE time/date words (nale, raavile, ettara ku,
-  4:30 nu, velliyazhcha), filler (ormippikkane, marakkalle) and a trailing "und"/"undu"/"aanu"
+  4:30 nu, velliyazhcha), fillers (eda, machane, ketto), reminder words (ormippikkane, orkkane, marakkaruthu)
+  and a trailing "und"/"undu"/"aanu"
 - statements about an upcoming event are tasks: "X und", "X undu", "X aanu" (e.g. "nale exam und",
   "shani marriage und", "doctor appointment und") → create_task with the event as the title
+- repeating requests ("ennum", "ella divasavum", "ella thinkalum") → intent "recurring_task":
+  still fill title and dueAt with the FIRST occurrence
+- asking to cancel, delete or change an existing reminder ("athu venda", "3 cancel cheyyu",
+  "rent 7 manikku aakku") → intent "cancel_or_edit"
 - greetings, thanks and questions → intent "other"
 - language: what the user wrote in (mixed English + Manglish = manglish)
 
@@ -73,16 +86,20 @@ EXAMPLES (relative to the current time):
 "ettara ku meeting und" → intent create_task, title "meeting", next 8:30 (today if upcoming), timeGuessed true
 "shani raavile marriage und" → intent create_task, title "marriage", coming Saturday 09:00, timeGuessed true
 "call ravi at 7pm" → title "call ravi", today 19:00 (or tomorrow if past), timeGuessed false
+"15 nu rent kodukkanam" → title "rent kodukkanam", the coming 15th at 09:00, timeGuessed true
+"ennum raavile marunnu kazhikkanam" → intent recurring_task, title "marunnu kazhikkanam", tomorrow 09:00, timeGuessed true
+"ella thinkalum team meeting und" → intent recurring_task, title "team meeting", coming Monday 09:00, timeGuessed true
+"athu venda" → intent cancel_or_edit
 "hi chetta" → intent other`;
 
 export async function extractTask(text: string, tz = "Asia/Kolkata"): Promise<Extracted> {
   const d = new Date();
-  const now = d.toLocaleString("sv-SE", { timeZone: tz }); // e.g. "2026-12-10 11:22:00"
+  const now = d.toLocaleString("sv-SE", { timeZone: tz }); // e.g. "2026-12-10 11:52:00"
   const weekday = d.toLocaleDateString("en-US", { timeZone: tz, weekday: "long" });
 
   const res = await client.messages.create({
     model: process.env.ANTHROPIC_MODEL!,
-    max_tokens: 512,
+    max_tokens: 1024,
     system: SYSTEM(now, weekday),
     messages: [{ role: "user", content: text }],
     output_config: { format: { type: "json_schema", schema } },

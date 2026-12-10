@@ -54,11 +54,18 @@ export async function handleMessage(msg: any) {
   lang = t.language;
   await sql`update users set lang = ${lang} where id = ${user.id}`;
 
-  if ((t.intent !== "create_task" || !t.title) && (HELP_RE.test(text) || !hasPending)) {
+  // 4a. Cancel / change requests → tell them how
+  if (t.intent === "cancel_or_edit") {
+    return sendText(from, M.cancelHelp(lang));
+  }
+
+  // 4b. Not a task → help
+  const isTask = t.intent === "create_task" || t.intent === "recurring_task";
+  if ((!isTask || !t.title) && (HELP_RE.test(text) || !hasPending)) {
     return sendText(from, M.help(lang));
   }
 
-  // Validate the date. Never trust the LLM blindly.
+  // 4c. Validate the date. Never trust the LLM blindly.
   const due = t.dueAt ? new Date(t.dueAt) : null;
   if (!t.title || !due || isNaN(due.getTime()) || due <= new Date()) {
     await sql`update users set pending_text = ${input}, pending_at = now() where id = ${user.id}`;
@@ -75,5 +82,7 @@ export async function handleMessage(msg: any) {
 
   await sql`insert into reminders (task_id, remind_at) values (${rows[0].id}, ${due})`;
   await sql`update users set pending_text = null, pending_at = null where id = ${user.id}`;
-  await sendText(from, M.saved(lang, rows[0].id, t.title, fmt(due, lang), t.timeGuessed));
+
+  const note = t.intent === "recurring_task" ? M.recurringNote(lang) : "";
+  await sendText(from, M.saved(lang, rows[0].id, t.title, fmt(due, lang), t.timeGuessed) + note);
 }

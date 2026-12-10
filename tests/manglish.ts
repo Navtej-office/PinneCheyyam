@@ -1,23 +1,23 @@
 import { extractTask } from "../src/extract";
 
 const cases = [
-  "nale exam und",
-  "shaniyazhcha raavile marriage und",
-  "remind me to call amma at 6pm",
-  "nale raavile 8 manikku current bill adakkanam",
-  "amma ye vilikkan ormippikkane vaikittu",
-  "velliyazhcha 4:30 nu doctor appointment und",
-  "2 manikkoor kazhinju gas book cheyyanam",
-  "ettara ku meeting und",
-  "nale milk medikkanam",
-  "rent adakkanam",
-  "urgent aanu innu raathri assignment submit cheyyanam",
-  "maattannal uchakku bank il pokanam",
-  "നാളെ രാവിലെ മരുന്ന് വാങ്ങണം",
-  "call ravi at 7pm",
-  "hi chetta",
-  "kurachu kazhinju fan off aakkan ormippikkane",
-  "adutha thinkal license renew cheyyanam",
+  // more time-of-day words
+  "nale athikaalathu 5 manikku train und",
+  "uchakazhinju 3 manikku bank il pokanam",
+  "sandhyakku vilakku kathikkanam",
+  // dates & months
+  "15 nu rent kodukkanam",
+  "adutha maasam onnaam thiyathi insurance adakkanam",
+  // slang & fillers
+  "eda nale raavile gym il pokan orkkane ketto",
+  "machane 7 manikku match und marakkaruthu",
+  // verbs & number formats
+  "raathri 8.30 nu marunnu kazhikkanam",
+  "nale book thirichu kodukkanam",
+  // things v1 can't do: watch what happens
+  "ennum raavile marunnu kazhikkanam",
+  "ella thinkalum team meeting und",
+  "athu venda",
 ];
 
 for (const c of cases) {
