@@ -43,4 +43,22 @@ export const M = {
     malayalam: `ടാസ്ക് മാറ്റാൻ: "kazhinju 3" എന്ന് അയക്കൂ 👍\nപുതിയ സമയം വേണമെങ്കിൽ ടാസ്ക് പുതിയ സമയത്തോടെ വീണ്ടും അയക്കൂ.\n📋 "ellam" അയച്ചാൽ നമ്പർ കാണാം`,
     english: `To remove a task send "done 3" 👍\nTo change the time, send the task again with the new time.\n📋 Send "list" to see task numbers`,
   })[lang],
+
+    paywall: (lang: Lang, link: string) => ({
+    manglish: `Ningalude free trial kazhinju 🙏\nThudaranamenkil ₹99/maasam: ${link}\nPay cheythaal udane thudangum!`,
+    malayalam: `നിങ്ങളുടെ ഫ്രീ ട്രയൽ കഴിഞ്ഞു 🙏\nതുടരാൻ ₹99/മാസം: ${link}`,
+    english: `Your free trial has ended 🙏\nContinue for ₹99/month: ${link}`,
+  })[lang],
+
+  capReached: (lang: Lang, limit: number) => ({
+    manglish: `Innathe ${limit} task limit kazhinju 🙏 Nale veendum ayakkam!`,
+    malayalam: `ഇന്നത്തെ ${limit} ടാസ്ക് പരിധി കഴിഞ്ഞു 🙏 നാളെ വീണ്ടും അയക്കൂ!`,
+    english: `You've reached today's limit of ${limit} tasks 🙏 Try again tomorrow!`,
+  })[lang],
+
+  lateReminder: (lang: Lang, id: number, title: string, when: string) => ({
+    manglish: `⏰ (Vaiki poyi, kshamikkane 🙏) Ormippikkunnu: ${title}\n${when}-nu aayirunnu. Kazhinjal "kazhinju ${id}" ennu ayakku`,
+    malayalam: `⏰ (വൈകിപ്പോയി, ക്ഷമിക്കണേ 🙏) ഓർമ്മപ്പെടുത്തൽ: ${title}\n${when}-ന് ആയിരുന്നു. കഴിഞ്ഞാൽ "kazhinju ${id}" എന്ന് അയക്കൂ`,
+    english: `⏰ (Sorry, this is late 🙏) Reminder: ${title}\nIt was for ${when}. Reply "done ${id}" when finished`,
+  })[lang],
 };

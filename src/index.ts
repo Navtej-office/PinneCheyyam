@@ -1,3 +1,4 @@
+import { config } from "./config"; // ← NEW: must be the first line, so settings are checked at startup
 import { Hono } from "hono";
 import { handleMessage } from "./bot";
 import { runReminders } from "./reminders";
@@ -11,7 +12,7 @@ app.get("/", (c) => c.text("PinneCheyyam is alive 🟢"));
 app.get("/webhook", (c) => {
   const ok =
     c.req.query("hub.mode") === "subscribe" &&
-    c.req.query("hub.verify_token") === process.env.WHATSAPP_VERIFY_TOKEN;
+    c.req.query("hub.verify_token") === config.verifyToken; // ← CHANGED (was process.env.WHATSAPP_VERIFY_TOKEN)
   return ok ? c.text(c.req.query("hub.challenge") ?? "") : c.text("forbidden", 403);
 });
 
@@ -41,7 +42,7 @@ app.post("/webhook", async (c) => {
 
 // 3. cron-job.org calls this every minute to send due reminders
 app.post("/cron/reminders", async (c) => {
-  if (c.req.header("x-cron-secret") !== process.env.CRON_SECRET) {
+  if (c.req.header("x-cron-secret") !== config.cronSecret) { // ← CHANGED (was process.env.CRON_SECRET)
     return c.text("unauthorized", 401);
   }
   const sent = await runReminders();

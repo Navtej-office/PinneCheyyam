@@ -1,3 +1,4 @@
+import { config } from "./config";
 import { sql } from "./db";
 import { extractTask, type Lang } from "./extract";
 import { M, fmt } from "./messages";
@@ -8,6 +9,9 @@ const DONE_RE = /^(done|kazhinju|kazhinjhu|cheythu|theernnu|കഴിഞ്ഞ�
 const HELP_RE = /^(help|hi|hello|hai|enthokke cheyyam|സഹായം)\b/i;
 const PENDING_TTL_MS = 10 * 60_000; // follow-up must come within 10 minutes
 
+// Today's date in India, e.g. "2026-12-11"
+const todayIST = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Kolkata" });
+
 export async function handleMessage(msg: any) {
   const from: string = msg.from;
 
@@ -15,15 +19,28 @@ export async function handleMessage(msg: any) {
   const [user] = await sql`
     insert into users (wa_id) values (${from})
     on conflict (wa_id) do update set last_inbound_at = now()
-    returning id, lang, pending_text, pending_at`;
+    returning id, lang, pending_text, pending_at, trial_ends_at, paid_until, paywall_sent_on`;
   let lang: Lang = user.lang;
+
+  // 2. Access check: trial still running, or paid and not expired
+  const now = new Date();
+  const inTrial = new Date(user.trial_ends_at) > now;
+  const isPaid = user.paid_until && new Date(user.paid_until) > now;
+  if (!inTrial && !isPaid) {
+    // At most one "trial over" message per day; otherwise stay silent (costs nothing)
+    if (user.paywall_sent_on !== todayIST()) {
+      await sql`update users set paywall_sent_on = ${todayIST()} where id = ${user.id}`;
+      return sendText(from, M.paywall(lang, config.paymentLink));
+    }
+    return;
+  }
 
   if (msg.type !== "text") {
     return sendText(from, "Ippo text mathram 🙏 Voice note udane varum!");
   }
   const text: string = msg.text.body.trim();
 
-  // 2a. Command: list open tasks
+  // 3a. Command: list open tasks (free: no Claude)
   if (LIST_RE.test(text)) {
     const tasks = await sql`
       select id, title, due_at from tasks
@@ -34,7 +51,7 @@ export async function handleMessage(msg: any) {
       : lang === "english" ? "No open tasks 🎉" : "Onnum illa 🎉");
   }
 
-  // 2b. Command: mark done
+  // 3b. Command: mark done (free: no Claude)
   const done = text.match(DONE_RE);
   if (done) {
     const r = await sql`
@@ -44,38 +61,45 @@ export async function handleMessage(msg: any) {
     return sendText(from, r.length ? `✔️ ${r[0].title}` : "Aa task kandilla 🤔");
   }
 
-  // 3. Merge with a recent half-finished task ("rent adakkanam" → "vaikittu")
+  // 4. Daily cap, checked BEFORE Claude so it never costs us a Claude call
+  const [{ count }] = await sql`
+    select count(*)::int as count from tasks
+    where user_id = ${user.id}
+      and created_at >= (date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata')`;
+  if (count >= config.dailyTaskLimit) {
+    return sendText(from, M.capReached(lang, config.dailyTaskLimit));
+  }
+
+  // 5. Merge with a recent half-finished task ("rent adakkanam" → "vaikittu")
   const hasPending =
     user.pending_text && Date.now() - new Date(user.pending_at).getTime() < PENDING_TTL_MS;
   const input = hasPending ? `${user.pending_text} ${text}` : text;
 
-  // 4. Extract with Claude
+  // 6. Extract with Claude
   const t = await extractTask(input);
   lang = t.language;
   await sql`update users set lang = ${lang} where id = ${user.id}`;
 
-  // 4a. Cancel / change requests → tell them how
   if (t.intent === "cancel_or_edit") {
     return sendText(from, M.cancelHelp(lang));
   }
 
-  // 4b. Not a task → help
   const isTask = t.intent === "create_task" || t.intent === "recurring_task";
   if ((!isTask || !t.title) && (HELP_RE.test(text) || !hasPending)) {
     return sendText(from, M.help(lang));
   }
 
-  // 4c. Validate the date. Never trust the LLM blindly.
+  // 7. Validate the date. Never trust the LLM blindly.
   const due = t.dueAt ? new Date(t.dueAt) : null;
   if (!t.title || !due || isNaN(due.getTime()) || due <= new Date()) {
     await sql`update users set pending_text = ${input}, pending_at = now() where id = ${user.id}`;
     return sendText(from, M.askTime(lang, t.title ?? text));
   }
 
-  // 5. Save task + reminder (dedupe on WhatsApp message id)
+  // 8. Save task (with the original message) + reminder
   const rows = await sql`
-    insert into tasks (user_id, source_message_id, title, due_at, priority)
-    values (${user.id}, ${msg.id}, ${t.title}, ${due}, ${t.priority})
+    insert into tasks (user_id, source_message_id, title, description, due_at, priority)
+    values (${user.id}, ${msg.id}, ${t.title}, ${input}, ${due}, ${t.priority})
     on conflict (source_message_id) do nothing
     returning id`;
   if (rows.length === 0) return; // duplicate delivery, already handled

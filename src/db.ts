@@ -1,6 +1,4 @@
 import postgres from "postgres";
+import { config } from "./config";
 
-export const sql = postgres(process.env.DATABASE_URL!, {
-  ssl: "require",
-  prepare: false, // required for Supabase's transaction pooler
-});
+export const sql = postgres(config.databaseUrl, { ssl: "require", prepare: false });

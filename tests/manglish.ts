@@ -2,22 +2,9 @@ import { extractTask } from "../src/extract";
 
 const cases = [
   // more time-of-day words
-  "nale athikaalathu 5 manikku train und",
-  "uchakazhinju 3 manikku bank il pokanam",
-  "sandhyakku vilakku kathikkanam",
-  // dates & months
-  "15 nu rent kodukkanam",
-  "adutha maasam onnaam thiyathi insurance adakkanam",
-  // slang & fillers
-  "eda nale raavile gym il pokan orkkane ketto",
-  "machane 7 manikku match und marakkaruthu",
-  // verbs & number formats
-  "raathri 8.30 nu marunnu kazhikkanam",
-  "nale book thirichu kodukkanam",
-  // things v1 can't do: watch what happens
-  "ennum raavile marunnu kazhikkanam",
-  "ella thinkalum team meeting und",
-  "athu venda",
+    "njan 5 manik trip pokum",
+  "12 nu ninne pick cheyyam",
+  "3 manikku meeting und",
 ];
 
 for (const c of cases) {

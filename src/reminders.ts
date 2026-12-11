@@ -1,6 +1,9 @@
+import { config } from "./config";
 import { sql } from "./db";
 import { sendText, sendTemplate } from "./whatsapp";
-import { M } from "./messages";
+import { M, fmt } from "./messages";
+
+const LATE_AFTER_MS = 60 * 60_000; // more than 1 hour late → say so
 
 export async function runReminders() {
   const due = await sql`
@@ -15,15 +18,21 @@ export async function runReminders() {
       for update of r2 skip locked
     )
     and t.id = r.task_id and u.id = t.user_id
-    returning r.id, t.id as task_id, t.title, u.wa_id, u.lang, u.last_inbound_at`;
+    returning r.id, r.remind_at, t.id as task_id, t.title, u.wa_id, u.lang, u.last_inbound_at`;
 
   for (const r of due) {
     try {
+      const remindAt = new Date(r.remind_at);
+      const isLate = Date.now() - remindAt.getTime() > LATE_AFTER_MS;
+      const body = isLate
+        ? M.lateReminder(r.lang, r.task_id, r.title, fmt(remindAt, r.lang))
+        : M.reminder(r.lang, r.task_id, r.title);
+
       const inWindow = Date.now() - new Date(r.last_inbound_at).getTime() < 24 * 3600_000;
-      if (inWindow || !process.env.REMINDER_TEMPLATE) {
-        await sendText(r.wa_id, M.reminder(r.lang, r.task_id, r.title));
+      if (inWindow || !config.reminderTemplate) {
+        await sendText(r.wa_id, body);
       } else {
-        await sendTemplate(r.wa_id, process.env.REMINDER_TEMPLATE, r.title);
+        await sendTemplate(r.wa_id, config.reminderTemplate, r.title);
       }
     } catch (e) {
       console.error("send failed", r.id, e);

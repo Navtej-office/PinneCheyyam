@@ -1,3 +1,4 @@
+import { config } from "./config";
 import Anthropic from "@anthropic-ai/sdk";
 
 const client = new Anthropic();
@@ -55,8 +56,11 @@ Filling in "today" or "tomorrow" for a clearly stated time like "7pm" is NOT a g
 - raavile → 09:00, uchakku → 13:00, vaikittu → 18:00, raathri → 21:00
 - date given but no time → 09:00 that day
 - time given but no date → today if still upcoming, else tomorrow
-- bare hour without am/pm or a part-of-day word → the next upcoming occurrence of that hour
-  (for a weekday with a bare hour like 4:30, prefer the daytime/evening reading, e.g. 16:30)
+- bare hour WITHOUT am/pm and WITHOUT a part-of-day word (raavile, vaikittu, raathri…):
+  · 12 → 12:00 noon
+  · 1 to 6 → afternoon/evening (13:00–18:59); people rarely mean 1–6 am
+  · 7 to 11 → the next upcoming occurrence of that hour
+  then use today if still upcoming, else tomorrow. timeGuessed true (am/pm not stated)
 - kurachu kazhinju → +1 hour
 - a number 13-31 followed by nu/ku/aam thiyathi WITHOUT "manikku" = a DAY OF THE MONTH
   (e.g. "15 nu" = the 15th). Use its next occurrence at 09:00, timeGuessed true
@@ -85,6 +89,7 @@ EXAMPLES (relative to the current time):
 "velliyazhcha 4:30 nu doctor appointment und" → intent create_task, title "doctor appointment", coming Friday 16:30, timeGuessed true
 "ettara ku meeting und" → intent create_task, title "meeting", next 8:30 (today if upcoming), timeGuessed true
 "shani raavile marriage und" → intent create_task, title "marriage", coming Saturday 09:00, timeGuessed true
+"njan 5 manik trip pokum" → title "trip", today 17:00 (or tomorrow if past), timeGuessed true
 "call ravi at 7pm" → title "call ravi", today 19:00 (or tomorrow if past), timeGuessed false
 "15 nu rent kodukkanam" → title "rent kodukkanam", the coming 15th at 09:00, timeGuessed true
 "ennum raavile marunnu kazhikkanam" → intent recurring_task, title "marunnu kazhikkanam", tomorrow 09:00, timeGuessed true
@@ -94,11 +99,11 @@ EXAMPLES (relative to the current time):
 
 export async function extractTask(text: string, tz = "Asia/Kolkata"): Promise<Extracted> {
   const d = new Date();
-  const now = d.toLocaleString("sv-SE", { timeZone: tz }); // e.g. "2026-12-10 11:52:00"
+  const now = d.toLocaleString("sv-SE", { timeZone: tz }); // e.g. "2026-12-11 08:16:00"
   const weekday = d.toLocaleDateString("en-US", { timeZone: tz, weekday: "long" });
 
   const res = await client.messages.create({
-    model: process.env.ANTHROPIC_MODEL!,
+    model: config.anthropicModel,
     max_tokens: 1024,
     system: SYSTEM(now, weekday),
     messages: [{ role: "user", content: text }],
