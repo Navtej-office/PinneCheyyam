@@ -1,4 +1,4 @@
-import { config } from "./config"; // ← NEW: must be the first line, so settings are checked at startup
+import { config } from "./config"; // ← must be the first line, so settings are checked at startup
 import { Hono } from "hono";
 import { timingSafeEqual } from "node:crypto";
 import { handleMessage } from "./bot";
@@ -9,6 +9,17 @@ const app = new Hono();
 function safeEqual(a: string, b: string) {
   const ab = Buffer.from(a), bb = Buffer.from(b);
   return ab.length === bb.length && timingSafeEqual(ab, bb);
+}
+
+// Who originally wrote a forwarded message, and when
+function forwardInfo(o: any) {
+  const from =
+    o.sender_user?.first_name ??      // a normal person
+    o.sender_user_name ??             // a person who hides their account
+    o.chat?.title ??                  // forwarded from a group
+    o.sender_chat?.title ??           // forwarded from a channel
+    "someone";
+  return { from, date: new Date(o.date * 1000) }; // Telegram gives seconds → JS needs ms
 }
 
 // Turn a Telegram message into the same shape the WhatsApp webhook gives handleMessage
@@ -24,6 +35,7 @@ function toBotMessage(m: any) {
     type: body !== undefined ? "text" : "unsupported",
     ...(body !== undefined && { text: { body } }),
     ...(m.reply_to_message && { context: { id: `${chat}:${m.reply_to_message.message_id}` } }),
+    ...(m.forward_origin && { forwarded: forwardInfo(m.forward_origin) }), // ← NEW: forwarded messages
   };
 }
 
@@ -35,7 +47,7 @@ if (config.transport === "whatsapp") {
   app.get("/webhook", (c) => {
     const ok =
       c.req.query("hub.mode") === "subscribe" &&
-      c.req.query("hub.verify_token") === config.verifyToken; // ← CHANGED (was process.env.WHATSAPP_VERIFY_TOKEN)
+      c.req.query("hub.verify_token") === config.verifyToken;
     return ok ? c.text(c.req.query("hub.challenge") ?? "") : c.text("forbidden", 403);
   });
 
@@ -78,23 +90,31 @@ if (config.transport === "telegram") {
     if (!m || m.chat?.type !== "private") return c.text("ok");
 
     const msg = toBotMessage(m);
-    console.log(`📩 ${msg.from}: ${msg.text?.body ?? `[${msg.type}]`}`);
+    const fwdNote = msg.forwarded ? ` (fwd from ${msg.forwarded.from})` : "";
+    console.log(`📩 ${msg.from}${fwdNote}: ${msg.text?.body ?? `[${msg.type}]`}`);
     handleMessage(msg).catch((e) => console.error("handleMessage failed", e));
 
     return c.text("ok"); // reply fast, or Telegram retries
   });
 }
 
-// 3. cron-job.org calls this every minute to send due reminders
+// 3. Optional outside trigger (e.g. cron-job.org) to send due reminders
 app.post("/cron/reminders", async (c) => {
-  if (c.req.header("x-cron-secret") !== config.cronSecret) { // ← CHANGED (was process.env.CRON_SECRET)
+  if (c.req.header("x-cron-secret") !== config.cronSecret) {
     return c.text("unauthorized", 401);
   }
   const sent = await runReminders();
   return c.json({ sent });
 });
 
+// 4. Reminder clock: check for due reminders every minute (not in the simulator).
+//    Safe even if /cron/reminders is also called: reminders are claimed with SKIP LOCKED.
+if (!config.simulate) {
+  setInterval(() => {
+    runReminders().catch((e) => console.error("⏰ reminder loop failed:", e));
+  }, 60_000);
+}
 
-const port=Number(process.env.PORT ?? 3000);
+const port = Number(process.env.PORT ?? 3000);
 export default { port, fetch: app.fetch };
-console.log("🚀 PinneCheyyam listening on :3000");
+console.log(`🚀 PinneCheyyam listening on :${port}`);
