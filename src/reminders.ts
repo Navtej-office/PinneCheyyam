@@ -20,24 +20,49 @@ export async function runReminders() {
     and t.id = r.task_id and u.id = t.user_id
     returning r.id, r.remind_at, t.id as task_id, t.title, u.wa_id, u.lang, u.last_inbound_at`;
 
+  // Group by user: one message per user per run
+  const byUser = new Map<string, any[]>();
   for (const r of due) {
-    try {
-      const remindAt = new Date(r.remind_at);
-      const isLate = Date.now() - remindAt.getTime() > LATE_AFTER_MS;
-      const body = isLate
-        ? M.lateReminder(r.lang, r.task_id, r.title, fmt(remindAt, r.lang))
-        : M.reminder(r.lang, r.task_id, r.title);
+    const list = byUser.get(r.wa_id) ?? [];
+    list.push(r);
+    byUser.set(r.wa_id, list);
+  }
 
-      const inWindow = Date.now() - new Date(r.last_inbound_at).getTime() < 24 * 3600_000;
+  for (const [waId, items] of byUser) {
+    const first = items[0];
+    const lateWhen = (i: any) => {
+      const at = new Date(i.remind_at);
+      return Date.now() - at.getTime() > LATE_AFTER_MS ? fmt(at, i.lang) : null;
+    };
+
+    try {
+      const inWindow = Date.now() - new Date(first.last_inbound_at).getTime() < 24 * 3600_000;
+
       if (inWindow || !config.reminderTemplate) {
-        await sendText(r.wa_id, body);
+        let body: string;
+        if (items.length === 1) {
+          const lw = lateWhen(first);
+          body = lw
+            ? M.lateReminder(first.lang, first.task_id, first.title, lw)
+            : M.reminder(first.lang, first.task_id, first.title);
+        } else {
+          body = M.reminderGroup(
+            first.lang,
+            items.map((i) => ({ id: i.task_id, title: i.title, lateWhen: lateWhen(i) }))
+          );
+        }
+        await sendText(waId, body);
       } else {
-        await sendTemplate(r.wa_id, config.reminderTemplate, r.title);
+        // Templates can't contain line breaks, so join titles with commas
+        const titles = items.map((i) => i.title).join(", ").slice(0, 900);
+        await sendTemplate(waId, config.reminderTemplate, titles);
       }
     } catch (e) {
-      console.error("send failed", r.id, e);
-      await sql`update reminders set sent_at = null where id = ${r.id}`; // retry next run
+      console.error("send failed", waId, e);
+      const ids = items.map((i) => i.id);
+      await sql`update reminders set sent_at = null where id in ${sql(ids)}`; // retry next run
     }
   }
+
   return due.length;
 }

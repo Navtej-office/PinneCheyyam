@@ -41,3 +41,12 @@ export const sendTemplate = (to: string, name: string, param: string) =>
       components: [{ type: "body", parameters: [{ type: "text", text: param }] }],
     },
   });
+
+  // Blue ticks on the user's message: a confirmation without sending a reply
+export async function markRead(messageId: string) {
+  if (config.simulate) {
+    console.log(`✓✓ marked read: ${messageId}`);
+    return;
+  }
+  await post({ status: "read", message_id: messageId });
+}

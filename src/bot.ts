@@ -1,8 +1,9 @@
+import { sendText,markRead } from "./whatsapp";
 import { config } from "./config";
 import { sql } from "./db";
 import { extractTask, type Lang } from "./extract";
 import { M, fmt } from "./messages";
-import { sendText } from "./whatsapp";
+
 
 const LIST_RE = /^(list|ellam|tasks?|enthokke(\s*und[oa]?)?|ലിസ്റ്റ്|എല്ലാം)\??$/i;
 const DONE_RE = /^(done|kazhinju|kazhinjhu|cheythu|theernnu|കഴിഞ്ഞു)\s*#?(\d+)$/i;
@@ -52,13 +53,20 @@ export async function handleMessage(msg: any) {
   }
 
   // 3b. Command: mark done (free: no Claude)
-  const done = text.match(DONE_RE);
+   const done = text.match(DONE_RE);
   if (done) {
     const r = await sql`
       update tasks set status = 'done'
       where id = ${Number(done[2])} and user_id = ${user.id}
       returning title`;
-    return sendText(from, r.length ? `✔️ ${r[0].title}` : "Aa task kandilla 🤔");
+    if (!r.length) return sendText(from, "Aa task kandilla 🤔"); // always tell them if it failed
+
+    await markRead(msg.id).catch(() => {}); // blue ticks ✓✓ as confirmation
+
+    const [{ done_acks }] = await sql`
+      update users set done_acks = done_acks + 1 where id = ${user.id} returning done_acks`;
+    if (done_acks <= 3) return sendText(from, `✔️ ${r[0].title}`); // first 3 times: full reply
+    return; // after that: blue ticks are enough, no paid message
   }
 
   // 4. Daily cap, checked BEFORE Claude so it never costs us a Claude call
@@ -91,6 +99,7 @@ export async function handleMessage(msg: any) {
 
   // 7. Validate the date. Never trust the LLM blindly.
   const due = t.dueAt ? new Date(t.dueAt) : null;
+  due?.setSeconds(0, 0); 
   if (!t.title || !due || isNaN(due.getTime()) || due <= new Date()) {
     await sql`update users set pending_text = ${input}, pending_at = now() where id = ${user.id}`;
     return sendText(from, M.askTime(lang, t.title ?? text));

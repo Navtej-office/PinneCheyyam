@@ -61,4 +61,16 @@ export const M = {
     malayalam: `⏰ (വൈകിപ്പോയി, ക്ഷമിക്കണേ 🙏) ഓർമ്മപ്പെടുത്തൽ: ${title}\n${when}-ന് ആയിരുന്നു. കഴിഞ്ഞാൽ "kazhinju ${id}" എന്ന് അയക്കൂ`,
     english: `⏰ (Sorry, this is late 🙏) Reminder: ${title}\nIt was for ${when}. Reply "done ${id}" when finished`,
   })[lang],
+
+    reminderGroup: (lang: Lang, items: { id: number; title: string; lateWhen: string | null }[]) => {
+    const late = { manglish: "vaiki", malayalam: "വൈകി", english: "late" }[lang];
+    const lines = items
+      .map((i) => `• #${i.id} ${i.title}${i.lateWhen ? ` (${late}: ${i.lateWhen})` : ""}`)
+      .join("\n");
+    return {
+      manglish: `⏰ Ormippikkunnu:\n${lines}\nKazhinjal "kazhinju <number>" ennu ayakku`,
+      malayalam: `⏰ ഓർമ്മപ്പെടുത്തൽ:\n${lines}\nകഴിഞ്ഞാൽ "kazhinju <നമ്പർ>" എന്ന് അയക്കൂ`,
+      english: `⏰ Reminders:\n${lines}\nReply "done <number>" when finished`,
+    }[lang];
+  },
 };

@@ -49,5 +49,7 @@ app.post("/cron/reminders", async (c) => {
   return c.json({ sent });
 });
 
-export default { port: 3000, fetch: app.fetch };
+
+const port=Number(process.env.PORT ?? 3000);
+export default { port, fetch: app.fetch };
 console.log("🚀 PinneCheyyam listening on :3000");
