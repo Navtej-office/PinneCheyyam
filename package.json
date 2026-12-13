@@ -4,8 +4,8 @@
   "type": "module",
   "private": true,
   "scripts": {
+  "start": "bun src/index.ts",
   "dev": "bun --watch src/index.ts",
-  "dev:sim": "SIMULATE=1 bun --watch src/index.ts",
   "dev:tg": "TRANSPORT=telegram bun --watch src/index.ts",
   "tg:webhook": "bun scripts/set-telegram-webhook.ts",
   "sim": "SIMULATE=1 bun src/sim.ts",
