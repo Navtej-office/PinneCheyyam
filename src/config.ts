@@ -54,5 +54,6 @@ export const config = {
   // Business rules (used in Step 3)
   trialDays: 7,
   dailyTaskLimit: 10,
+  freeBeta: process.env.FREE_BETA === "1",
   paymentLink: process.env.PAYMENT_LINK?.trim() || "(payment link coming soon)",
 };
