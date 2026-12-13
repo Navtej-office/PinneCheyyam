@@ -1,6 +1,7 @@
 import { config } from "./config";
 import { sql } from "./db";
 import { sendText, sendTemplate } from "./whatsapp";
+import { isTg } from "./telegram";
 import { M, fmt } from "./messages";
 
 const LATE_AFTER_MS = 60 * 60_000; // more than 1 hour late → say so
@@ -36,7 +37,9 @@ export async function runReminders() {
     };
 
     try {
-      const inWindow = Date.now() - new Date(first.last_inbound_at).getTime() < 24 * 3600_000;
+      // Telegram has no 24h window: tg: users always get the full reminder text
+      const inWindow =
+        isTg(waId) || Date.now() - new Date(first.last_inbound_at).getTime() < 24 * 3600_000;
 
       if (inWindow || !config.reminderTemplate) {
         let body: string;

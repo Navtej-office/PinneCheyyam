@@ -1,4 +1,5 @@
 import { config } from "./config";
+import { isTg, tgReact, tgSend } from "./telegram";
 
 const url = () =>
   `https://graph.facebook.com/${config.graphVersion}/${config.phoneNumberId}/messages`;
@@ -28,11 +29,22 @@ async function post(payload: Record<string, any>) {
   }
 }
 
-export const sendText = (to: string, body: string) =>
-  post({ to, type: "text", text: { body } });
+// The simulator path in post() always wins; otherwise tg: users go to Telegram
+export async function sendText(to: string, body: string) {
+  if (!config.simulate && isTg(to)) {
+    await tgSend(to, body);
+    return;
+  }
+  await post({ to, type: "text", text: { body } });
+}
 
-export const sendTemplate = (to: string, name: string, param: string) =>
-  post({
+export async function sendTemplate(to: string, name: string, param: string) {
+  // Telegram has no templates or 24h window: just send the text
+  if (!config.simulate && isTg(to)) {
+    await tgSend(to, param);
+    return;
+  }
+  await post({
     to,
     type: "template",
     template: {
@@ -41,6 +53,7 @@ export const sendTemplate = (to: string, name: string, param: string) =>
       components: [{ type: "body", parameters: [{ type: "text", text: param }] }],
     },
   });
+}
 
   // Blue ticks on the user's message: a confirmation without sending a reply
 export async function markRead(messageId: string) {
@@ -48,5 +61,7 @@ export async function markRead(messageId: string) {
     console.log(`✓✓ marked read: ${messageId}`);
     return;
   }
+  // Telegram has no read receipts for bots: react with 👍 instead (never throws)
+  if (isTg(messageId)) return tgReact(messageId);
   await post({ status: "read", message_id: messageId });
 }
